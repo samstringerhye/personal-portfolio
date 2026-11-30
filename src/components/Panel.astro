@@ -18,8 +18,9 @@ interface Props {
   /** The same image for a dark page: transparent, with its labels re-inked light, so the board sits
       on the panel instead of showing a white box. Swapped in by prefers-color-scheme */
   srcDark?: Src
-  /** Preserve PNG delivery for Figma exports when requested. */
-  format?: 'png' | 'webp' | 'avif'
+  /** One format instead of AVIF with a WebP fallback. The image stays the field's direct child,
+      which the screen layouts on Frontier, Samsung and Whataburger are measured against */
+  format?: 'webp' | 'avif'
   alt?: string
   className?: string
   screens?: { src: Src; alt: string }[]
@@ -46,10 +47,6 @@ const style = [tint && `--panel-tint: ${tint}`, aspect && `--panel-ratio: ${aspe
 const sizes = half ? '(max-width: 768px) 92vw, min(46vw, 800px)' : '(max-width: 768px) 92vw, min(90vw, 1600px)'
 const screenSizes = '(max-width: 768px) 92vw, 20rem'
 const isLocal = (s: Src): s is ImageMetadata => typeof s !== 'string'
-// Fresh PNG exports retain their native pixel ceiling instead of generating larger derivatives.
-const pngWidths = (s: ImageMetadata, widths: number[]) => format === 'png'
-  ? [...new Set([...widths.filter((w) => w <= s.width), Math.min(s.width, widths[widths.length - 1])])]
-  : widths
 ---
 
 <figure class:list={['panel', `panel--${kind}`, half && 'panel--half', multiply && 'panel--multiply', cover && 'panel--cover', className]} style={style || undefined}>
@@ -59,7 +56,7 @@ const pngWidths = (s: ImageMetadata, widths: number[]) => format === 'png'
         {screens.map((s) => (
           isLocal(s.src)
             ? (format
-              ? <Image src={s.src} format={format} alt={s.alt} widths={pngWidths(s.src, [400, 750, 1080])} sizes={screenSizes} class="panel-screen" />
+              ? <Image src={s.src} format={format} alt={s.alt} widths={[400, 750, 1080]} sizes={screenSizes} class="panel-screen" />
               : <Picture src={s.src} formats={['avif']} fallbackFormat="webp" alt={s.alt} widths={[400, 750, 1080]} sizes={screenSizes} class="panel-screen" pictureAttributes={{ class: 'panel-picture' }} />)
             : <img src={s.src} alt={s.alt} class="panel-screen" loading="lazy" decoding="async" />
         ))}
@@ -72,11 +69,11 @@ const pngWidths = (s: ImageMetadata, widths: number[]) => format === 'png'
       <>
         {isLocal(src)
           ? (format
-            ? <Image src={src} format={format} alt={alt} widths={pngWidths(src, [640, 1080, 1600, 2200, 2880])} sizes={sizes} class:list={['panel-media', srcDark && 'panel-media--light']} />
+            ? <Image src={src} format={format} alt={alt} widths={[640, 1080, 1600, 2200, 2880]} sizes={sizes} class:list={['panel-media', srcDark && 'panel-media--light']} />
             : <Picture src={src} formats={['avif']} fallbackFormat="webp" alt={alt} widths={[640, 1080, 1600, 2200, 2880]} sizes={sizes} class:list={['panel-media', srcDark && 'panel-media--light']} pictureAttributes={{ class: 'panel-picture' }} />)
           : <img src={src} alt={alt} class:list={['panel-media', srcDark && 'panel-media--light']} loading="lazy" decoding="async" />}
         {srcDark && (isLocal(srcDark)
-          ? <Image src={srcDark} format={format} alt={alt} widths={pngWidths(srcDark, [640, 1080, 1600, 2200, 2880])} sizes={sizes} class="panel-media panel-media--dark" />
+          ? <Image src={srcDark} format={format} alt={alt} widths={[640, 1080, 1600, 2200, 2880]} sizes={sizes} class="panel-media panel-media--dark" />
           : <img src={srcDark} alt={alt} class="panel-media panel-media--dark" loading="lazy" decoding="async" />)}
       </>
     )}

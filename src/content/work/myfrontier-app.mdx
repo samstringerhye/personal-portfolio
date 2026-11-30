@@ -50,7 +50,7 @@ import firstPaymentMethod from '../../assets/work/myfrontier-app/figma/first-pay
 />
 
 <Gallery title="Home screen before and after" note="The original Home already included billing alongside network status and account tools. The redesign changes their hierarchy, adds a personalized greeting, and replaces the stacked account tools with bottom navigation.">
-  <Panel kind="screens" format="png" span="full" className="panel--frontier panel--frontier-comparison" screens={[
+  <Panel kind="screens" format="webp" span="full" className="panel--frontier panel--frontier-comparison" screens={[
     { src: oldDashboard, alt: 'Before: original Frontier app Home with network status and account tools' },
     { src: dashboard, alt: 'After: redesigned Frontier app Home with a personalized greeting and payment summary' },
   ]} caption="Original and redesigned Home: a different hierarchy for existing account tasks, with bottom navigation and a personalized greeting." />
@@ -58,17 +58,17 @@ import firstPaymentMethod from '../../assets/work/myfrontier-app/figma/first-pay
 
 <Gallery title="Billing, support, and appointment scheduling" note="The redesign launched as version 4.0.1 on November 21, 2022. Billing shows the balance, payment action, and Auto Pay options. Support groups help topics and service orders, with date and time selection for appointments.">
   <div class="gallery-row" style="--gallery-columns: 2; --gallery-item-min: 24rem">
-  <Panel kind="screens" format="png" className="panel--frontier" span="half" screens={[
+  <Panel kind="screens" format="webp" className="panel--frontier" span="half" screens={[
     { src: billingZero, alt: 'My billing: a $480.88 credit balance, Auto Pay enrollment, and Make a payment action' },
   ]} caption="Billing handoff design: a credit balance, payment action, and Auto Pay enrollment." />
-  <Panel kind="screens" format="png" className="panel--frontier" span="half" screens={[
+  <Panel kind="screens" format="webp" className="panel--frontier" span="half" screens={[
     { src: supportLanding, alt: 'Support landing page with help topics, service order status, and contact options' },
     { src: scheduleAppointment, alt: 'Schedule appointment: choose a date and time range before continuing' },
   ]} caption="Support topics and open tickets, followed by appointment date and time selection." />
   </div>
 </Gallery>
 <Gallery title="Account settings and payment methods" note={["The beta brief flagged a missing path: Manage Billing had no place to add a payment method, so a customer without one had nowhere to start.", "The handoff fixed it where customers meet it first. With no saved method, the Auto Pay prompt shows No Payment Method and makes Add Payment Method the main action. Payment methods also moved from My Account into Manage Billing. Beta testing was still flagging the payment-method menu that November, so the final release may differ."]}>
-  <Panel kind="screens" format="png" span="full" className="panel--frontier" screens={[
+  <Panel kind="screens" format="webp" span="full" className="panel--frontier" screens={[
     { src: myAccount, alt: 'My account screen with contact details, password and security controls, and saved payment methods' },
     { src: addPaymentMethod, alt: 'Add payment method screen offering credit or debit card and bank account options' },
   ]} caption="Earlier design: saved methods under My Account, and the card-or-bank choice." />
