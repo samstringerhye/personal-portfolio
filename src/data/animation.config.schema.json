@@ -95,6 +95,9 @@
         "initialBlur":   { "$ref": "#/definitions/blurPx", "description": "Starting blur — sharpens to 0 during reveal" },
         "ease":          { "$ref": "#/definitions/easeOrRef" },
         "cssEase":       { "type": "string", "description": "CSS equivalent of ease (power4.out), for reveals that run in CSS without GSAP" },
+        "headlineHazeBlur":     { "$ref": "#/definitions/blurPx", "description": "Homepage headline: blur of the still, blurred copy each word crossfades from (stands in for animating initialBlur, which can't run on the graphics chip)" },
+        "headlineHazeStrength": { "type": "number", "minimum": 0, "maximum": 4, "description": "Homepage headline: peak strength of the blurred copy; its opacity is strength × e × (1 − e) at eased progress e" },
+        "headlineInkCurve":     { "type": "number", "minimum": 1, "maximum": 4, "description": "Homepage headline: the sharp ink's opacity is e to this power at eased progress e" },
         "scrollStart":   { "$ref": "#/definitions/scrollTriggerStart" },
         "cmyStagger":    { "$ref": "#/definitions/stagger", "description": "Delay between each CMY color channel following the text" },
         "cmyOpacity":    { "$ref": "#/definitions/opacity01", "description": "Visibility of trailing CMY color layers" }

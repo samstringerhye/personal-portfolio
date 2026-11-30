@@ -36,7 +36,6 @@ const HeroTag = tag as any
 const heroRole = `typo-${role}`
 
 const revealCfg = animations.textReveal
-const heroInitBlur = `${revealCfg.initialBlur}px`
 
 // The headline reveals word by word in CSS from first paint, so it doesn't wait on GSAP and fonts
 const headlineWords = headline.split(/\s+/).filter(Boolean)
@@ -45,6 +44,24 @@ const heroWordStagger = `${revealCfg.wordStagger}s`
 const heroWordStart = `${animations.hero.text.startDelay}s`
 const heroWordSlide = `${revealCfg.slideUp}px`
 const heroWordEase = revealCfg.cssEase
+
+// An animated blur can't run on the graphics chip, so it froze whenever the page was busy loading.
+// Each word instead crossfades from a still, pre-blurred copy to its sharp ink, weighted along the
+// reveal's own curve so it reads the same as blur easing out. Opacity and the slide stay off the
+// main thread. Weights for eased progress e: ink e^inkCurve, haze strength·e(1−e)
+const { headlineHazeBlur, headlineHazeStrength, headlineInkCurve } = revealCfg
+const heroHazeBlur = `${headlineHazeBlur}px`
+function bezierAt(x1: number, y1: number, x2: number, y2: number, x: number) {
+  const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3
+  let lo = 0, hi = 1, t = x
+  for (let k = 0; k < 40; k++) { t = (lo + hi) / 2; if (at(x1, x2, t) < x) lo = t; else hi = t }
+  return at(y1, y2, t)
+}
+const easeArgs = (heroWordEase.match(/[\d.]+/g) ?? ['0', '0', '1', '1']).map(Number) as [number, number, number, number]
+const steps = Array.from({ length: 41 }, (_, k) => k / 40)
+const stop = (fn: (e: number) => number) => steps.map(x => `${(x * 100).toFixed(1)}% { opacity: ${fn(bezierAt(...easeArgs, x)).toFixed(3)} }`).join(' ')
+const heroWordKeyframes = `@keyframes hero-word-ink { ${stop(e => e ** headlineInkCurve)} }
+  @keyframes hero-word-haze { ${stop(e => Math.min(1, headlineHazeStrength * e * (1 - e)))} }`
 ---
 
 <section class="hero" aria-label="Introduction">
@@ -55,7 +72,7 @@ const heroWordEase = revealCfg.cssEase
   <div class="hero-text">
     <div class="hero-copy">
       <HeroTag class:list={["hero-block", heroRole]} data-hero-text>
-        {headlineWords.map((word, i) => <><span class="hero-word" style={`--i: ${i}`}>{word}</span>{i < headlineWords.length - 1 && ' '}</>)}
+        {headlineWords.map((word, i) => <><span class="hero-word" style={`--i: ${i}`} data-word={word}><span class="hero-word-ink">{word}</span></span>{i < headlineWords.length - 1 && ' '}</>)}
       </HeroTag>
       {body && (
         <p class:list={["hero-bio", "hero-sub", `typo-${bodyRole}`]} data-hero-sub>
@@ -66,7 +83,7 @@ const heroWordEase = revealCfg.cssEase
   </div>
 </section>
 
-<style define:vars={{ heroInitBlur, heroWordDuration, heroWordStagger, heroWordStart, heroWordSlide, heroWordEase }}>
+<style define:vars={{ heroHazeBlur, heroWordDuration, heroWordStagger, heroWordStart, heroWordSlide, heroWordEase }}>
   .hero {
     --hero-paper: var(--color-bg-primary);
     position: relative;
@@ -178,18 +195,34 @@ const heroWordEase = revealCfg.cssEase
      tight line-height the glyphs and the blur spill past it and were clipped mid-slide, so the box
      gets room above and below, cancelled by an equal negative margin so the lines don't move. */
   .hero-word {
+    --hero-word-delay: calc(var(--heroWordStart) + var(--i) * var(--heroWordStagger));
+    position: relative;
     display: inline-block;
     padding-block: 0.25em;
     margin-block: -0.25em;
-    animation: hero-word-in var(--heroWordDuration) var(--heroWordEase) both;
-    animation-delay: calc(var(--heroWordStart) + var(--i) * var(--heroWordStagger));
+    animation: hero-word-rise var(--heroWordDuration) var(--heroWordEase) var(--hero-word-delay) both;
   }
 
-  @keyframes hero-word-in {
+  .hero-word-ink {
+    animation: hero-word-ink var(--heroWordDuration) linear var(--hero-word-delay) both;
+  }
+
+  /* The blurred copy: hidden from assistive tech, and gone once the reveal ends */
+  .hero-word::before {
+    content: attr(data-word) / '';
+    position: absolute;
+    inset: 0;
+    padding-block: 0.25em;
+    white-space: nowrap;
+    filter: blur(var(--heroHazeBlur));
+    opacity: 0;
+    pointer-events: none;
+    animation: hero-word-haze var(--heroWordDuration) linear var(--hero-word-delay) both;
+  }
+
+  @keyframes hero-word-rise {
     from {
-      opacity: 0;
       transform: translateY(var(--heroWordSlide));
-      filter: blur(var(--heroInitBlur));
     }
   }
 
@@ -226,7 +259,9 @@ const heroWordEase = revealCfg.cssEase
       opacity: 1;
       animation: none;
     }
-    .hero-word {
+    .hero-word,
+    .hero-word-ink,
+    .hero-word::before {
       animation: none;
     }
     #hero-canvas-root {
@@ -235,6 +270,8 @@ const heroWordEase = revealCfg.cssEase
     }
   }
 </style>
+
+<style set:html={heroWordKeyframes}></style>
 
 <script>
   import type { CmyAutoSplitHandle } from './cmy-animate'
