@@ -1,0 +1,294 @@
+# Performance findings
+
+Measured 30 November 2026. Numbers come from `baseline.md` unless noted. Ranked by how much each
+fix would help a real visitor, highest first.
+
+**Short version:** the site is already fast where it counts. Text and layout appear in under a
+second on every page, nothing jumps (layout shift is 0 everywhere), and taps respond within a
+frame. What slows it down is weight: 3D device models that Cloudflare sends uncompressed, and a
+few photo-like phone screens exported as PNG. Two Cloudflare settings and two image decisions
+would do most of the good. Neither of the Cloudflare ones touches how anything looks.
+
+Terms: **LCP** is when the main content appears; **TBT** is how long the page is too busy to
+respond while loading; **main thread** is the one lane the browser uses to run scripts and draw the
+page, so work there delays everything else. Fuller definitions are in `baseline.md`.
+
+## Ranked list
+
+| # | Issue | Fix | Gain | Effort | Look or motion risk | Status |
+|---|---|---|---|---|---|---|
+| 1 | 3D models sent uncompressed | Cloudflare compression rule | ~0.9 MB off the homepage | 5 min, dashboard | None | **Needs you** (dashboard) |
+| 2 | Photo-like phone screens exported as PNG (Frontier, Samsung) | Let them use AVIF/WebP like every other image | ~1.3 MB off Frontier, ~0.7 MB off Samsung on phones; Frontier LCP 8.9 s, Samsung 6.0 s | 10 min | Slight: compressed, not pixel-exact | **Ask** |
+| 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | 2 min, dashboard | None | **Needs you** (dashboard) |
+| 4 | Homepage's main content waits on the bio's reveal script | Reveal the bio from first paint, like the headline | Mobile LCP likely 4.5 s → ~1 s | 30 min | Yes: changes the bio's reveal | **Ask** |
+| 5 | Password gate page sent uncompressed | Compress it in the Worker | 95 KB → 19 KB | Done | None | **Done** |
+| 6 | The 3D engine downloads twice on the homepage | Share one copy between the dot field and the devices | ~95 KB compressed | Half a day, restructure | None if done right | **Ask** |
+| 7 | iPhone model carries large textures | Shrink its textures | Up to ~350 KB on every page with an iPhone | 1 hour | Yes: texture detail | **Ask** |
+| 8 | Device screen images on the homepage are desktop-sized | Phone-sized versions for the cards | 70–185 KB on the homepage | 1–2 hours | Yes: they grow into the case study hero | **Ask** |
+| 9 | Footer marquee's dot drift ran while off screen | Hold it when off screen; stop the double start | Less background work while reading | Done | None | **Done** |
+| 10 | `/motion/*` files cached for only a day | Fingerprint file names, cache for a year | Fewer re-checks for return visitors | 1–2 hours | None | Later |
+
+Everything else checked out; see "Checked and fine" at the end.
+
+---
+
+## 1. 3D models are sent uncompressed
+
+**What's wrong.** The device models (`.glb` files) are the heaviest thing on most pages: 2.5 MB on
+the homepage, 2.0 MB on Amica. Cloudflare only compresses a fixed list of file types, and 3D models
+(`model/gltf-binary`) aren't on it, so they go out at full size. Every other text-like file on the
+site is compressed with Brotli.
+
+**Evidence.** `curl` on the live site: no `content-encoding` header on any `.glb`. Compressing
+them locally:
+
+| Model | Now | Compressed | Pages |
+|---|---|---|---|
+| macbook-air-15 | 1,035 KB | 517 KB | home, Amica |
+| iphone-17-pro | 992 KB | 795 KB | home, Amica, CVS, Frontier |
+| galaxy-s22-ultra | 324 KB | 199 KB | home, Samsung |
+| galaxy-tab-s8-ultra | 329 KB | 163 KB | Samsung |
+| galaxy-z-fold8 | 194 KB | 110 KB | home, Bespoke |
+| macbook-air-m2 | 89 KB | 59 KB | CVS |
+
+Homepage models: 2,545 KB → about 1,620 KB. Amica: 2,027 KB → about 1,310 KB.
+
+**Fix (Cloudflare dashboard, about 5 minutes).** Brotli and Gzip are both decoded by every
+browser automatically; the files themselves don't change.
+
+1. Cloudflare dashboard → `samstringerhye.com` → **Rules** → **Overview** → **Create rule** →
+   **Compression Rule**.
+2. Rule name: `Compress 3D models`.
+3. **When incoming requests match**: Custom filter expression. Field **Media Type**, operator
+   **equals**, value `model/gltf-binary`. (Expression editor:
+   `(http.response.content_type.media_type eq "model/gltf-binary")`)
+4. **Compression options**: **Enable Brotli and Gzip compression**.
+5. **Deploy**.
+
+Check afterwards:
+`curl -sI -H 'Accept-Encoding: br' https://samstringerhye.com/motion/models/macbook-air-15.glb`
+should show `content-encoding: br`.
+
+**Gain.** ~0.9 MB less on the homepage, ~0.7 MB on Amica, ~0.3 MB on Samsung and CVS. The models
+load after the page appears, so scores move little, but on a phone connection the 3D devices show
+up sooner and use less data. **Risk:** none.
+
+## 2. Photo-like phone screens exported as PNG
+
+**What's wrong.** Some panels on Frontier and Samsung use `format="png"`, a lossless format meant
+for flat graphics. Several of these are full of photography and gradients, where PNG is very
+large. On Frontier, the dashboard screen (a photo of a man in a VR headset) is a 750 px wide PNG
+weighing **1.1 MB**; Astro's re-save made it slightly bigger than the source. Every other image on
+the site goes out as AVIF or WebP at a fraction of the size.
+
+**Evidence (Lighthouse, mobile).**
+
+- Frontier: 1.9 MB of images; Lighthouse estimates 1,373 KB of savings, 1,029 KB from that one
+  screen. LCP 8.9 s, the slowest page on the site. The page's largest text waits behind the
+  download in Lighthouse's model of a phone connection.
+- Samsung: 1.3 MB of images, three PNG navigation screenshots at 290–495 KB each. Estimated
+  savings 681 KB. LCP 6.0 s.
+
+Lossless WebP would be pixel-identical and half the size (tested on the Samsung files: 1,731 KB →
+824 KB), but Astro's image tool can't produce lossless WebP, so that would mean custom build code.
+
+**Fix (needs your OK).** Remove `format="png"` from those panels so they go through the same
+AVIF/WebP pipeline as the rest of the site (quality 80). Option B: keep PNG for the flat UI
+screens with fine text (Samsung's navigation, the button family) and switch only the
+photographic Frontier screens.
+
+**Gain.** Frontier on phones: roughly 1.3 MB lighter, and its LCP should drop from 8.9 s toward
+the 1–2 s the other case studies get. Samsung: roughly 0.7 MB lighter. **Risk:** these become
+compressed images rather than pixel-exact copies. At quality 80 the rest of your case studies
+already look this way; small UI text can soften slightly under close inspection.
+
+## 3. Cloudflare's bot-detection script runs on every page
+
+**What's wrong.** Cloudflare injects a script (`/cdn-cgi/challenge-platform/.../jsd/main.js`)
+that fingerprints visitors to spot bots. It isn't in your code; Cloudflare adds it when **Bot
+Fight Mode** or **JavaScript detections** is on.
+
+**Evidence.** Lighthouse, mobile: 120–260 ms of main-thread work per page, the largest single
+script cost on several pages (more than GSAP on About). 17 KB.
+
+**Fix (Cloudflare dashboard, about 2 minutes).** Cloudflare dashboard → `samstringerhye.com` →
+**Security** → **Settings**, then filter by **Bot traffic**. Turn **Bot fight mode** off (on the
+Free plan it brings JavaScript detections with it). If a separate **JavaScript detections** switch
+is listed there, turn it off too.
+
+Check afterwards: view the page source of the homepage in a private window; there should be no
+`/cdn-cgi/challenge-platform/` script.
+
+**Gain.** 120–260 ms less work on every page load on phones, so the page settles sooner. **Risk:**
+none visually. You lose Cloudflare's automatic bot blocking. A static portfolio has little to
+protect; the password gate keeps its own attempt limit.
+
+## 4. The homepage's main content waits on a script
+
+**What's wrong.** The largest thing on the homepage is the intro bio. It starts hidden and appears
+line by line once its script has loaded, the fonts are ready and the text has been split into
+lines. On a slow phone that's 4.5 s in Lighthouse, the reason the homepage scores 84 on mobile
+instead of the high 90s. Desktop is fine (0.9 s).
+
+**Evidence.** Lighthouse mobile: LCP 4.5 s in all three runs, the LCP element is a `reveal-line`
+inside the bio, and all of the delay is "element render delay" (the content is downloaded but
+not yet shown).
+
+**Tried and dropped (no change to the motion).** I had the bio's animation code download
+alongside the page instead of after it. It moved the homepage's LCP by about 20 ms, within the
+noise between runs, so I reverted it rather than leave a change that buys nothing. The delay is
+the reveal itself, not the download.
+
+**Real fix (needs your OK).** Have the bio start visible and animate from first paint in CSS,
+the way the headline already does, instead of waiting for the line-splitting script. That would
+likely bring mobile LCP near 1 s. **Risk:** the bio's line-by-line reveal would become a
+word-by-word or whole-block reveal, or start as soon as the page paints instead of after the
+headline. That's a motion change, so it's your call.
+
+## 5. Password gate page sent uncompressed (done)
+
+**What's wrong.** `/work/wab-2026` answers with its password form and a 401 status. Cloudflare
+sent that HTML at 95 KB uncompressed, where every other page is compressed (a 404 page, for
+example, is 15 KB).
+
+**Fix.** The Worker now marks the gate page (and the unlocked case study) for compression, which
+makes the Cloudflare runtime compress it. Visitors whose browsers don't accept compression still
+get plain HTML.
+
+**Evidence after.** Local Cloudflare runtime: 94 KB → 19 KB with Brotli. To confirm after the
+next deploy:
+`curl -s -o /dev/null -w '%{size_download}\n' -H 'Accept-Encoding: br' https://samstringerhye.com/work/wab-2026`
+should print about 19000.
+
+**Risk:** none.
+
+## 6. The 3D engine downloads twice on the homepage
+
+**What's wrong.** The homepage dot field and the device scenes each run in their own background
+worker, and each worker bundles its own full copy of three.js (the 3D library): 95 KB and 124 KB
+compressed. About 95 KB of that is duplicated.
+
+**Fix (needs your OK: a structural change).** Load three.js once as a shared file both workers
+import. **Gain:** ~95 KB less on the homepage, and less code for phones to parse. **Effort:** half
+a day plus careful testing of both scenes. **Risk:** none if done right, but it touches the two
+most complex pieces of the site.
+
+## 7. The iPhone model's textures are large
+
+**What's wrong.** `iphone-17-pro.glb` barely compresses (992 KB → 795 KB) because most of it is
+already-compressed texture images: two are 221 KB and 130 KB. It appears on four pages.
+
+**Fix (needs your OK).** Re-export its textures at a smaller size. **Gain:** up to ~350 KB on
+every page with an iPhone. **Risk:** visible in close-ups of the phone body and back. Worth
+testing against the largest size the iPhone appears at before deciding.
+
+## 8. Device screens on homepage cards are desktop-sized images
+
+**What's wrong.** The screens shown inside the devices on the homepage cards are the same files as
+the case study heroes, for example `amica/home.webp` at 1,440 × 2,207 px (197 KB), shown on a
+phone at about 216 px wide. Lighthouse estimates 70–185 KB of savings on the homepage.
+
+**Why I didn't change it.** The card's device is the same live element that glides into the case
+study hero, where it's shown much larger. Smaller screens would look soft after the transition
+unless they're swapped mid-flight. **Ask** if you want this explored.
+
+## 9. Footer marquee (done)
+
+Checked as asked:
+
+- **DOM size:** two rows of four copies each, 8 paragraphs in total. The whole homepage is 461
+  elements, well under the 800 where Lighthouse starts to worry. No cost worth cutting.
+- **Compositor:** both rows move with `transform` through GSAP, so the browser slides them
+  without redoing layout. Good.
+- **Offscreen:** the rows pause when the band is off screen. The dotted background's drift (a CSS
+  animation) didn't; it kept running all the time. **Fixed:** it now holds while off screen too.
+- **Reduced motion:** respected; the rows don't start and the dots don't drift.
+- **Footer Pause motion button:** respected by both.
+- **Also fixed:** on a first visit the rows could be set up twice (measured, built, thrown away,
+  built again). A second start for the same band is now skipped. My first attempt at this removed
+  the script's own start, which could leave the rows unstarted; I caught that in the phone-width
+  check and corrected it.
+
+**Risk:** none; the band looks and moves the same whenever it's on screen.
+
+## 10. `/motion/*` cached for one day
+
+The device screens, models and videos keep the same names between deploys, so they're cached for
+a day and then re-checked. Lighthouse flags 340 KB on the homepage. Putting a content fingerprint
+in their names would allow a year-long cache like `/_astro/`. Gain is small for a portfolio
+(mostly first-time visitors), so I'd leave it.
+
+---
+
+## Checked and fine
+
+- **Layout shift:** 0.000 on every page, mobile and desktop. Images have width and height; fonts
+  don't shift anything.
+- **Responsiveness:** taps on the menu and Pause motion respond within one frame in a real
+  browser. TBT 0–160 ms.
+- **Server:** HTML is answered from Cloudflare's cache in 40–80 ms.
+- **Fonts:** 4 woff2 files, subset (DM Sans split by language, only the latin file is normally
+  needed), `font-display: swap`, the two first-paint fonts preloaded. Nothing to gain.
+- **CSS:** inlined into each page, so there are no render-blocking stylesheet requests. About
+  12 KB compressed per page, including some case-study rules on the homepage. Not worth splitting.
+- **JavaScript:** no third-party libraries beyond Cloudflare's own. GSAP and Lenis wait until the
+  browser is idle; Lenis is skipped on touch screens and for reduced motion; three.js and the
+  models are skipped on Data Saver and low-memory phones. Astro islands: none; all scripts are
+  small page scripts. Nothing that could simply be made static.
+- **Images:** case study images are AVIF with WebP fallback (except item 2), have `srcset` and
+  `sizes`, and are lazy-loaded. The About portrait is eager with high priority, as it should be.
+- **Video:** H.264, 960 px wide, `preload="none"`, poster frames, plays only in view, pauses out
+  of view, keeps the poster for reduced motion.
+- **View Transitions and prefetch:** links are prefetched on hover, focus and touch (Astro's
+  default with View Transitions), and Cloudflare Speed Brain adds its own prefetching. Case study
+  → home is ready in 80–170 ms. Home → case study takes 650–850 ms, most of it the deliberate
+  0.55 s scroll that lines the card up before the device glides across.
+- **Cloudflare delivery:** Brotli on, HTTP/3 on, hashed assets cached for a year, HTML revalidated
+  each visit (correct for a site that redeploys). www → apex is a single 301, as is http → https.
+- **Résumé PDF:** 84 KB. **Share image:** 31 KB, 1200 × 630. Both fine.
+- **Cloudflare Web Analytics:** 10 KB, negligible. Kept.
+
+## Before and after
+
+Both columns were measured the same way, on this Mac, against a local copy of the site running in
+Cloudflare's own runtime (`wrangler dev`): `main` before, this branch after. Same Lighthouse
+settings as the baseline, median of 3. Local numbers run faster than the live site (no network
+trip, no Cloudflare bot script), so compare the columns with each other, not with `baseline.md`.
+
+| Page | Form | Score | LCP | TBT | CLS | Transfer |
+|---|---|---|---|---|---|---|
+| home | mobile | 94 → 94 | 3.0 → 3.0 s | 7 → 0 ms | 0 → 0 | 3589 → 3585 KB |
+| home | desktop | 100 → 100 | 0.7 → 0.7 s | 0 → 0 ms | 0 → 0 | 3591 → 3591 KB |
+| about | mobile | 98 → 98 | 2.4 → 2.3 s | 7 → 1 ms | 0 → 0 | 230 → 229 KB |
+| about | desktop | 100 → 100 | 0.6 → 0.6 s | 0 → 0 ms | 0 → 0 | 235 → 235 KB |
+| amica | mobile | 100 → 100 | 0.8 → 0.8 s | 7 → 24 ms | 0 → 0 | 3361 → 3361 KB |
+| amica | desktop | 98 → 98 | 1.1 → 1.1 s | 0 → 0 ms | 0 → 0 | 3583 → 3583 KB |
+| bespoke | mobile | 100 → 100 | 0.8 → 0.8 s | 54 → 5 ms | 0 → 0 | 996 → 996 KB |
+| bespoke | desktop | 99 → 99 | 0.9 → 0.9 s | 0 → 0 ms | 0 → 0 | 1015 → 1015 KB |
+| cvs | mobile | 100 → 100 | 0.8 → 0.8 s | 30 → 38 ms | 0 → 0 | 1606 → 1606 KB |
+| cvs | desktop | 100 → 100 | 0.2 → 0.2 s | 0 → 0 ms | 0 → 0 | 1648 → 1648 KB |
+| frontier | mobile | 77 → 77 | 6.6 → 6.5 s | 14 → 17 ms | 0 → 0 | 3172 → 3172 KB |
+| frontier | desktop | 97 → 97 | 1.3 → 1.3 s | 0 → 0 ms | 0 → 0 | 2679 → 2679 KB |
+| samsung | mobile | 87 → 88 | 4.0 → 3.9 s | 16 → 48 ms | 0 → 0 | 2118 → 2117 KB |
+| samsung | desktop | 99 → 99 | 0.8 → 0.8 s | 0 → 0 ms | 0 → 0 | 2045 → 2045 KB |
+| gate page | — | not auditable (401) | | | | 94 → 19 KB HTML |
+
+**Reading it honestly:** the code changes on this branch don't move the Lighthouse numbers.
+Differences of a few tens of milliseconds in TBT are run-to-run noise. That's expected: the
+fixes that were safe to make without touching the look (the password page and the marquee's
+off-screen work) don't affect page loading, and the "after" runs also included the homepage-intro
+change I then reverted because it showed no gain. The big wins are in items 1–4, and they need
+either a Cloudflare setting or your OK on a visual change.
+
+What the after-column can't show: the gate page's compression only takes effect on the live
+Worker, and the 3D-model and bot-script fixes are dashboard settings. Estimated effect of doing
+items 1–3, from the measurements above: homepage about 0.9 MB lighter; Frontier about 2.3 MB
+lighter on phones with LCP likely under 2 s; Samsung about 1 MB lighter; 120–260 ms less busy
+time on every page on phones.
+
+### Visual check
+
+Pages touched: the homepage (footer marquee) and the password gate page. Screenshotted the `main`
+build and this branch at 390 px and 1440 px and compared them: identical apart from where the
+marquee happens to be in its loop. No horizontal overflow at either width. On both widths the
+marquee rows and dots move while on screen and hold when scrolled away.
