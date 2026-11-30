@@ -92,8 +92,8 @@ function initWithWorker(
   const offscreen = canvas.transferControlToOffscreen()
   const dpr = Math.min(window.devicePixelRatio, isMobile ? 1.5 : cfg.maxDpr)
   const worker = new Worker(
-    new URL('./hero-canvas.worker.ts', import.meta.url),
-    { type: 'module' },
+    new URL('./three.worker.ts', import.meta.url),
+    { type: 'module', name: 'hero' },
   )
 
   // If the worker errors (e.g. Safari WebGL on OffscreenCanvas), fall back

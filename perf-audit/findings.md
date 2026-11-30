@@ -22,7 +22,7 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 | 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | Done | None | **Done** (Cloudflare API, with your OK) |
 | 4 | Homepage's main content waits on the bio's reveal script | Reveal the bio from first paint, like the headline | Mobile LCP likely 4.5 s → ~1 s | 30 min | Yes: changes the bio's reveal | **Ask** |
 | 5 | Password gate page sent uncompressed | Tried compressing it in the Worker; didn't hold in production | 95 KB → 19 KB if solved | — | None | **Undone** |
-| 6 | The 3D engine downloads twice on the homepage | Share one copy between the dot field and the devices | ~95 KB compressed | Half a day, restructure | None if done right | **Ask** |
+| 6 | The 3D engine downloads twice on the homepage | One worker file for both, downloaded once | 219 → 126 KB compressed on the homepage | Done | None | **Done** (with your OK) |
 | 7 | iPhone model carries large textures | Shrink its textures | Up to ~350 KB on every page with an iPhone | 1 hour | Yes: texture detail | **Ask** |
 | 8 | Device screen images on the homepage are desktop-sized | Phone-sized versions for the cards | 70–185 KB on the homepage | 1–2 hours | Yes: they grow into the case study hero | **Ask** |
 | 9 | Footer marquee's dot drift ran while off screen | Hold it when off screen; stop the double start | Less background work while reading | Done | None | **Done** |
@@ -195,16 +195,23 @@ Cloudflare's live network seems to drop compression on this response, most likel
 **Option left.** Serve the gate page with a normal 200 status. The form would look and work the
 same, but search engines and link checkers would lose the "needs a password" signal. Not done.
 
-## 6. The 3D engine downloads twice on the homepage
+## 6. The 3D engine downloads twice on the homepage (done)
 
 **What's wrong.** The homepage dot field and the device scenes each run in their own background
 worker, and each worker bundles its own full copy of three.js (the 3D library): 95 KB and 124 KB
 compressed. About 95 KB of that is duplicated.
 
-**Fix (needs your OK: a structural change).** Load three.js once as a shared file both workers
-import. **Gain:** ~95 KB less on the homepage, and less code for phones to parse. **Effort:** half
-a day plus careful testing of both scenes. **Risk:** none if done right, but it touches the two
-most complex pieces of the site.
+**Done.** Both pieces now start their workers from one shared file (`three.worker.ts`), which
+bundles three.js once. The dot field and the devices each still get their own worker, named for
+its job, so nothing about how they run changed.
+
+- Homepage: two worker files, 95 + 124 KB compressed, became one at 126 KB. **93 KB less.**
+- Case studies: the device worker grows by 2 KB, but it's the same file the homepage already
+  cached, so a visitor arriving from the homepage downloads nothing new.
+- Checked at 390 px and 1440 px: dot field and all device scenes come up in 3D, one worker file
+  loads, no errors, and the device still carries from a homepage card into the case study hero.
+- Lighthouse doesn't count worker downloads and this one loads after the page appears, so the
+  homepage's Lighthouse numbers are unchanged (94 mobile, 100 desktop, locally).
 
 ## 7. The iPhone model's textures are large
 

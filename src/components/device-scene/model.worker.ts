@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-// The 3D arrangements off the main thread: loading, shader compiles and rendering never block
+// The 3D arrangements off the main thread, run inside the shared 3D worker (../three.worker.ts): loading, shader compiles and rendering never block
 // scrolling. One worker serves every scene on the page, so three.js loads and parses once, and
 // every scene draws on one canvas, so the page holds one WebGL context (render.ts). Each frame goes
 // back as a bitmap with the displays' places in it, so the page shows the frame and moves the
@@ -32,7 +32,7 @@ function recover() {
 const build = (msg: Extract<Message, { type: 'init' }>) =>
   createArrangementRenderer(canvas, msg.width, msg.height, msg.dpr, msg.scene, msg.fov, { rx: msg.rx, ry: msg.ry }, msg.float, msg.bleed)
 
-self.onmessage = async (e: MessageEvent<Message>) => {
+export const onDeviceMessage = async (e: MessageEvent<Message>) => {
   const msg = e.data
   if (msg.type === 'init') {
     try {

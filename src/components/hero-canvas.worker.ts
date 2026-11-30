@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+// The homepage dot field, run inside the shared 3D worker (three.worker.ts), which hands it this
+// worker's messages.
 
 // Static import so Three.js downloads as soon as the worker script loads,
 // not waiting for the first 'init' message.
@@ -86,7 +88,7 @@ type WorkerMessage = InitMessage | ResizeMessage | VisibilityMessage | PointerMe
 
 let frameId: number | null = null
 
-self.onmessage = async (e: MessageEvent<WorkerMessage>) => {
+export const onHeroMessage = async (e: MessageEvent<WorkerMessage>) => {
   const msg = e.data
 
   if (msg.type === 'init') {

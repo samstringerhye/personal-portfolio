@@ -47,7 +47,7 @@ const drawnCallbacks = new Map<number, (matrices: Float32Array | null, frame?: I
 const lostCallbacks = new Map<number, () => void>()
 function sharedWorker(): Worker {
   if (worker) return worker
-  const w = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' })
+  const w = new Worker(new URL('../three.worker.ts', import.meta.url), { type: 'module', name: 'devices' })
   w.onmessage = e => {
     if (e.data.type === 'lost') {
       lostCallbacks.get(e.data.id)?.()
