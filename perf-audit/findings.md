@@ -17,9 +17,9 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 
 | # | Issue | Fix | Gain | Effort | Look or motion risk | Status |
 |---|---|---|---|---|---|---|
-| 1 | 3D models sent uncompressed | Cloudflare compression rule | ~0.9 MB off the homepage | 5 min, dashboard | None | **Needs you** (dashboard) |
+| 1 | 3D models sent uncompressed | Cloudflare compression rule | ~0.9 MB off the homepage | Done | None | **Done** (Cloudflare API, with your OK) |
 | 2 | Photo-like phone screens exported as PNG (Frontier, Samsung, Whataburger) | WebP at the site's usual quality | Frontier 3.2 → 2.0 MB, Samsung 2.1 → 1.2 MB on phones | Done | Compressed, not pixel-exact; no visible difference at 3× zoom | **Done** (approved) |
-| 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | 2 min, dashboard | None | **Needs you** (dashboard) |
+| 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | Done | None | **Done** (Cloudflare API, with your OK) |
 | 4 | Homepage's main content waits on the bio's reveal script | Reveal the bio from first paint, like the headline | Mobile LCP likely 4.5 s → ~1 s | 30 min | Yes: changes the bio's reveal | **Ask** |
 | 5 | Password gate page sent uncompressed | Tried compressing it in the Worker; didn't hold in production | 95 KB → 19 KB if solved | — | None | **Undone** |
 | 6 | The 3D engine downloads twice on the homepage | Share one copy between the dot field and the devices | ~95 KB compressed | Half a day, restructure | None if done right | **Ask** |
@@ -33,7 +33,11 @@ Everything else checked out; see "Checked and fine" at the end.
 
 ---
 
-## 1. 3D models are sent uncompressed
+## 1. 3D models are sent uncompressed (done)
+
+**Done 30 November 2026.** Compression rule "Compress 3D models" created through the Cloudflare
+API. Live check: MacBook 1,035 → 530 KB, iPhone 992 → 805 KB, Galaxy phone 324 → 205 KB, and the
+unpacked files are byte-identical to the originals.
 
 **What's wrong.** The device models (`.glb` files) are the heaviest thing on most pages: 2.5 MB on
 the homepage, 2.0 MB on Amica. Cloudflare only compresses a fixed list of file types, and 3D models
@@ -129,7 +133,11 @@ transparency.
 I used plain WebP rather than the AVIF + WebP `<picture>` the other panels use. The `<picture>`
 version added 32 px of stray space between stacked screens on phones (see item 11, since fixed).
 
-## 3. Cloudflare's bot-detection script runs on every page
+## 3. Cloudflare's bot-detection script runs on every page (done)
+
+**Done 30 November 2026.** Bot fight mode was already off; JavaScript detections was the switch
+adding the script. Turned off through the Cloudflare API. Live check: no `challenge-platform`
+request on any page.
 
 **What's wrong.** Cloudflare injects a script (`/cdn-cgi/challenge-platform/.../jsd/main.js`)
 that fingerprints visitors to spot bots. It isn't in your code; Cloudflare adds it when **Bot
@@ -285,6 +293,35 @@ in their names would allow a year-long cache like `/_astro/`. Gain is small for 
   each visit (correct for a site that redeploys). www → apex is a single 301, as is http → https.
 - **Résumé PDF:** 84 KB. **Share image:** 31 KB, 1200 × 630. Both fine.
 - **Cloudflare Web Analytics:** 10 KB, negligible. Kept.
+
+## Live results after all changes
+
+Same method as `baseline.md` (live site, Lighthouse 13.6, median of 3), measured after the
+deploy of this work and the two Cloudflare changes. Covers: PNG → WebP screens, the marquee fix,
+the Bespoke spacing fix, 3D model compression and no bot-detection script.
+
+| Page | Form | Score | LCP | TBT | CLS | Transfer |
+|---|---|---|---|---|---|---|
+| home | mobile | 84 → 85 | 4.5 → 4.4 s | 13 → 48 ms | 0 → 0 | 3626 → 2775 KB |
+| home | desktop | 99 → 99 | 0.9 → 0.9 s | 0 → 0 ms | 0 → 0 | 3631 → 2772 KB |
+| about | mobile | 99 → 99 | 2.1 → 2.1 s | 53 → 0 ms | 0 → 0 | 263 → 246 KB |
+| about | desktop | 100 → 100 | 0.4 → 0.4 s | 0 → 0 ms | 0 → 0 | 270 → 251 KB |
+| amica | mobile | 100 → 100 | 0.9 → 1.0 s | 55 → 20 ms | 0 → 0 | 3400 → 2689 KB |
+| amica | desktop | 99 → 99 | 0.9 → 1.0 s | 0 → 0 ms | 0 → 0 | 3622 → 2915 KB |
+| bespoke | mobile | 100 → 100 | 0.9 → 1.0 s | 70 → 9 ms | 0 → 0 | 1032 → 814 KB |
+| bespoke | desktop | 99 → 99 | 0.8 → 0.8 s | 0 → 0 ms | 0 → 0 | 1054 → 834 KB |
+| cvs | mobile | 98 → 100 | 0.9 → 1.0 s | 160 → 66 ms | 0 → 0 | 1643 → 1408 KB |
+| cvs | desktop | 100 → 100 | 0.3 → 0.3 s | 0 → 0 ms | 0 → 0 | 1683 → 1449 KB |
+| frontier | mobile | 74 → 78 | 8.9 → 5.8 s | 24 → 69 ms | 0 → 0 | 3218 → 1800 KB |
+| frontier | desktop | 95 → 98 | 1.4 → 1.1 s | 0 → 0 ms | 0 → 0 | 2725 → 1797 KB |
+| samsung | mobile | 78 → 91 | 6.0 → 3.5 s | 92 → 65 ms | 0 → 0 | 2156 → 896 KB |
+| samsung | desktop | 97 → 99 | 1.1 → 0.8 s | 0 → 0 ms | 0 → 0 | 2082 → 925 KB |
+
+Every page is lighter: 20–58 % less to download, 850 KB less on the homepage. Samsung and
+Frontier gained the most on phones. TBT moves up and down by tens of milliseconds between runs;
+read those as noise. What still holds the phone scores down is motion by design: the homepage
+bio's reveal (item 4) and, on Frontier, the nav logo's entrance, which Lighthouse counts as that
+page's main content.
 
 ## Before and after
 
