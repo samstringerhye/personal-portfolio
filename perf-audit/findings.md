@@ -27,7 +27,7 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 | 8 | Device screen images on the homepage are desktop-sized | Phone-sized versions for the cards | 70–185 KB on the homepage | 1–2 hours | Yes: they grow into the case study hero | **Ask** |
 | 9 | Footer marquee's dot drift ran while off screen | Hold it when off screen; stop the double start | Less background work while reading | Done | None | **Done** |
 | 10 | `/motion/*` files cached for only a day | Fingerprint file names, cache for a year | Fewer re-checks for return visitors | 1–2 hours | None | Later |
-| 11 | Bespoke screens off center (stray gap from `<picture>`) | Hide `<source>` from layout | Layout fix, not speed | 5 min | Yes: moves Bespoke screens to center | **Ask** |
+| 11 | Bespoke screens off center (stray gap from `<picture>`) | Hide `<source>` from layout | Layout fix, not speed | Done | Moves Bespoke screens to center | **Done** (approved) |
 
 Everything else checked out; see "Checked and fine" at the end.
 
@@ -127,7 +127,7 @@ difference in text or photos in close-up crops. Whataburger's transparent screen
 transparency.
 
 I used plain WebP rather than the AVIF + WebP `<picture>` the other panels use. The `<picture>`
-version added 32 px of stray space between stacked screens on phones (see item 11).
+version added 32 px of stray space between stacked screens on phones (see item 11, since fixed).
 
 ## 3. Cloudflare's bot-detection script runs on every page
 
@@ -245,9 +245,11 @@ Checked as asked:
 contents`. Each empty item takes a gap. On Bespoke that pushes the screens 55 px down inside their
 panel on phones and about 22 px right of center on desktop.
 
-**Fix (needs your OK: it moves Bespoke).** One line in the panel component that hides those
-`<source>` tags from layout. Screens would then sit centered as the layout intends. Not a speed
-issue; flagged because I found it here.
+**Fixed, with your OK.** One line in the panel component now keeps those `<source>` tags out of
+layout. Measured on every public case study at 390 px and 1440 px: only Bespoke's four screen
+panels move, nothing else changes. On phones each screen now fits its panel exactly (before, it
+hung about 50 px past the bottom, cutting off the "Save +" button and the "Start designing" row).
+On desktop the space either side is now equal (before, 42 px more on the left).
 
 ## 10. `/motion/*` cached for one day
 
