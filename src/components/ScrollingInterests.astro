@@ -120,6 +120,9 @@ const dg = animations.dotGrid
   let interestsTweens: any[] = []
   let interestsObserver: IntersectionObserver | null = null
   let stopMotionListener: (() => void) | null = null
+  // The first visit can call init twice (the script's own call and page-load); the band it already
+  // runs on is left alone
+  let boundSection: Element | null = null
 
   function cleanupScrollingInterests() {
     interestsTweens.forEach(t => t.kill())
@@ -128,15 +131,17 @@ const dg = animations.dotGrid
     interestsObserver = null
     stopMotionListener?.()
     stopMotionListener = null
+    boundSection = null
   }
 
   async function initScrollingInterests() {
+    const section = document.querySelector('.interests-section')
+    if (section && section === boundSection) return
     cleanupScrollingInterests()
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-
-    const section = document.querySelector('.interests-section')
     if (!section) return
+    boundSection = section
 
     const [{ default: gsap }, { animations }] = await Promise.all([
       import('gsap'),
@@ -206,7 +211,7 @@ const dg = animations.dotGrid
     }
   }
 
-  // page-load also fires on the first visit, so this one listener covers it
+  deferInit()
   document.addEventListener('astro:page-load', deferInit)
   document.addEventListener('astro:before-swap', cleanupScrollingInterests)
 </script>
