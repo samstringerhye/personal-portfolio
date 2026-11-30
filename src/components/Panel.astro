@@ -84,6 +84,9 @@ const isLocal = (s: Src): s is ImageMetadata => typeof s !== 'string'
 <style is:global>
   /* The picture wrapper adds the AVIF source only; its image is laid out as the field's own child */
   .panel-picture { display: contents; }
+  /* With the wrapper gone from layout, its <source> tags would each take a slot (and a gap) beside
+     the image */
+  .panel-picture source { display: none; }
 </style>
 
 <script>
