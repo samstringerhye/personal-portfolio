@@ -237,7 +237,11 @@ const heroWordEase = revealCfg.cssEase
 </style>
 
 <script>
-  import type { CmyAutoSplitHandle } from './cmy-animate'
+  // Static imports, so the browser fetches these with the page instead of after it has parsed; the
+  // bio's reveal is what the homepage's largest paint waits on
+  import gsap from 'gsap'
+  import { animations } from '../data/tokens'
+  import { createCmyAutoSplitReveal, type CmyAutoSplitHandle } from './cmy-animate'
 
   let heroHandles: CmyAutoSplitHandle[] = []
 
@@ -250,12 +254,6 @@ const heroWordEase = revealCfg.cssEase
     heroHandles = []
 
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    const [{ default: gsap }, { animations }, { createCmyAutoSplitReveal }] = await Promise.all([
-      import('gsap'),
-      import('../data/tokens'),
-      import('./cmy-animate'),
-    ])
 
     if (prefersReduced) {
       gsap.set(subs, { opacity: 1 })
