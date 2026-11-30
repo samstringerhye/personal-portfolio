@@ -58,7 +58,8 @@ const dg = animations.dotGrid
     animation: dot-drift 2s linear infinite;
   }
 
-  :global(html[data-motion='paused']) .interests-section::before {
+  :global(html[data-motion='paused']) .interests-section::before,
+  .interests-section[data-offscreen]::before {
     animation-play-state: paused;
   }
 
@@ -189,6 +190,8 @@ const dg = animations.dotGrid
     const apply = () => interestsTweens.forEach(t => inView && !motionPaused() ? t.play() : t.pause())
     interestsObserver = new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting
+      // The dot drift is CSS; it holds while the band is off screen too
+      section.toggleAttribute('data-offscreen', !inView)
       apply()
     }, { threshold: 0 })
     interestsObserver.observe(section)
@@ -203,7 +206,7 @@ const dg = animations.dotGrid
     }
   }
 
-  deferInit()
+  // page-load also fires on the first visit, so this one listener covers it
   document.addEventListener('astro:page-load', deferInit)
   document.addEventListener('astro:before-swap', cleanupScrollingInterests)
 </script>
