@@ -7,21 +7,6 @@ const RATE_LIMIT_MAX = 5
 const RATE_LIMIT_WINDOW = 5 * 60 * 1000 // 5 minutes
 const attempts = new Map<string, { count: number; resetAt: number }>()
 
-// Cloudflare sent the gated page's HTML uncompressed (95 KB). Naming an encoding is enough: the
-// Workers runtime compresses the body to match. Built Worker only; astro dev would send it raw
-function compressHtml(response: Response, request: Request): Response {
-  if (!import.meta.env.PROD || response.headers.has('Content-Encoding') || !response.body) return response
-  if (!response.headers.get('Content-Type')?.startsWith('text/html')) return response
-  const accepts = request.headers.get('Accept-Encoding') ?? ''
-  const encoding = /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null
-  if (!encoding) return response
-  const headers = new Headers(response.headers)
-  headers.set('Content-Encoding', encoding)
-  headers.append('Vary', 'Accept-Encoding')
-  headers.delete('Content-Length')
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
-}
-
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, request } = context
 
@@ -56,7 +41,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const merged = new Headers(page.headers)
     merged.set('Cache-Control', 'no-store')
     for (const [name, value] of Object.entries(headers)) merged.set(name, value)
-    return compressHtml(new Response(page.body, { status, headers: merged }), request)
+    return new Response(page.body, { status, headers: merged })
   }
 
   // Clean expired entries
@@ -87,7 +72,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // Already authenticated
-  if (await isValidAuthCookie(context.cookies.get(COOKIE_NAME)?.value, envPassword)) return compressHtml(await next(), request)
+  if (await isValidAuthCookie(context.cookies.get(COOKIE_NAME)?.value, envPassword)) return next()
 
   // Handle form submission
   if (request.method === 'POST') {

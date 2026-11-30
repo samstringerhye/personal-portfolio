@@ -21,7 +21,7 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 | 2 | Photo-like phone screens exported as PNG (Frontier, Samsung, Whataburger) | WebP at the site's usual quality | Frontier 3.2 → 2.0 MB, Samsung 2.1 → 1.2 MB on phones | Done | Compressed, not pixel-exact; no visible difference at 3× zoom | **Done** (approved) |
 | 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | 2 min, dashboard | None | **Needs you** (dashboard) |
 | 4 | Homepage's main content waits on the bio's reveal script | Reveal the bio from first paint, like the headline | Mobile LCP likely 4.5 s → ~1 s | 30 min | Yes: changes the bio's reveal | **Ask** |
-| 5 | Password gate page sent uncompressed | Compress it in the Worker | 95 KB → 19 KB | Done | None | **Done** |
+| 5 | Password gate page sent uncompressed | Tried compressing it in the Worker; didn't hold in production | 95 KB → 19 KB if solved | — | None | **Undone** |
 | 6 | The 3D engine downloads twice on the homepage | Share one copy between the dot field and the devices | ~95 KB compressed | Half a day, restructure | None if done right | **Ask** |
 | 7 | iPhone model carries large textures | Shrink its textures | Up to ~350 KB on every page with an iPhone | 1 hour | Yes: texture detail | **Ask** |
 | 8 | Device screen images on the homepage are desktop-sized | Phone-sized versions for the cards | 70–185 KB on the homepage | 1–2 hours | Yes: they grow into the case study hero | **Ask** |
@@ -172,22 +172,20 @@ likely bring mobile LCP near 1 s. **Risk:** the bio's line-by-line reveal would 
 word-by-word or whole-block reveal, or start as soon as the page paints instead of after the
 headline. That's a motion change, so it's your call.
 
-## 5. Password gate page sent uncompressed (done)
+## 5. Password gate page sent uncompressed (tried, undone)
 
 **What's wrong.** `/work/wab-2026` answers with its password form and a 401 status. Cloudflare
 sent that HTML at 95 KB uncompressed, where every other page is compressed (a 404 page, for
 example, is 15 KB).
 
-**Fix.** The Worker now marks the gate page (and the unlocked case study) for compression, which
-makes the Cloudflare runtime compress it. Visitors whose browsers don't accept compression still
-get plain HTML.
+**What I tried.** The Worker marked the gate page for compression. In Cloudflare's local runtime
+that took it from 94 KB to 19 KB. Deployed, it made no difference: the live page still arrived at
+95 KB uncompressed, even though the Worker's other header on that response showed the code ran.
+Cloudflare's live network seems to drop compression on this response, most likely because of the
+401 status (unconfirmed). The change was reverted rather than left as code that does nothing.
 
-**Evidence after.** Local Cloudflare runtime: 94 KB → 19 KB with Brotli. To confirm after the
-next deploy:
-`curl -s -o /dev/null -w '%{size_download}\n' -H 'Accept-Encoding: br' https://samstringerhye.com/work/wab-2026`
-should print about 19000.
-
-**Risk:** none.
+**Option left.** Serve the gate page with a normal 200 status. The form would look and work the
+same, but search engines and link checkers would lose the "needs a password" signal. Not done.
 
 ## 6. The 3D engine downloads twice on the homepage
 
@@ -311,17 +309,16 @@ trip, no Cloudflare bot script), so compare the columns with each other, not wit
 | frontier | desktop | 97 → 97 | 1.3 → 1.3 s | 0 → 0 ms | 0 → 0 | 2679 → 2679 KB |
 | samsung | mobile | 87 → 88 | 4.0 → 3.9 s | 16 → 48 ms | 0 → 0 | 2118 → 2117 KB |
 | samsung | desktop | 99 → 99 | 0.8 → 0.8 s | 0 → 0 ms | 0 → 0 | 2045 → 2045 KB |
-| gate page | — | not auditable (401) | | | | 94 → 19 KB HTML |
+| gate page | — | not auditable (401) | | | | 94 → 19 KB HTML locally; unchanged live, reverted (item 5) |
 
 **Reading it honestly:** the code changes on this branch don't move the Lighthouse numbers.
 Differences of a few tens of milliseconds in TBT are run-to-run noise. That's expected: the
-fixes that were safe to make without touching the look (the password page and the marquee's
-off-screen work) don't affect page loading, and the "after" runs also included the homepage-intro
+fixes that were safe to make without touching the look (the marquee's off-screen work, and the
+password-page change I later reverted) don't affect page loading, and the "after" runs also included the homepage-intro
 change I then reverted because it showed no gain. The big wins are in items 1–4, and they need
 either a Cloudflare setting or your OK on a visual change.
 
-What the after-column can't show: the gate page's compression only takes effect on the live
-Worker, and the 3D-model and bot-script fixes are dashboard settings. Estimated effect of doing
+What the after-column can't show: the 3D-model and bot-script fixes are dashboard settings. Estimated effect of doing
 items 1–3, from the measurements above: homepage about 0.9 MB lighter; Frontier about 2.3 MB
 lighter on phones with LCP likely under 2 s; Samsung about 1 MB lighter; 120–260 ms less busy
 time on every page on phones.
