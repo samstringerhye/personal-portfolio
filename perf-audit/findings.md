@@ -18,7 +18,7 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 | # | Issue | Fix | Gain | Effort | Look or motion risk | Status |
 |---|---|---|---|---|---|---|
 | 1 | 3D models sent uncompressed | Cloudflare compression rule | ~0.9 MB off the homepage | 5 min, dashboard | None | **Needs you** (dashboard) |
-| 2 | Photo-like phone screens exported as PNG (Frontier, Samsung) | Let them use AVIF/WebP like every other image | ~1.3 MB off Frontier, ~0.7 MB off Samsung on phones; Frontier LCP 8.9 s, Samsung 6.0 s | 10 min | Slight: compressed, not pixel-exact | **Ask** |
+| 2 | Photo-like phone screens exported as PNG (Frontier, Samsung, Whataburger) | WebP at the site's usual quality | Frontier 3.2 → 2.0 MB, Samsung 2.1 → 1.2 MB on phones | Done | Compressed, not pixel-exact; no visible difference at 3× zoom | **Done** (approved) |
 | 3 | Cloudflare bot-detection script on every page | Turn off JavaScript detections | 120–260 ms less busy time per page on phones | 2 min, dashboard | None | **Needs you** (dashboard) |
 | 4 | Homepage's main content waits on the bio's reveal script | Reveal the bio from first paint, like the headline | Mobile LCP likely 4.5 s → ~1 s | 30 min | Yes: changes the bio's reveal | **Ask** |
 | 5 | Password gate page sent uncompressed | Compress it in the Worker | 95 KB → 19 KB | Done | None | **Done** |
@@ -27,6 +27,7 @@ page, so work there delays everything else. Fuller definitions are in `baseline.
 | 8 | Device screen images on the homepage are desktop-sized | Phone-sized versions for the cards | 70–185 KB on the homepage | 1–2 hours | Yes: they grow into the case study hero | **Ask** |
 | 9 | Footer marquee's dot drift ran while off screen | Hold it when off screen; stop the double start | Less background work while reading | Done | None | **Done** |
 | 10 | `/motion/*` files cached for only a day | Fingerprint file names, cache for a year | Fewer re-checks for return visitors | 1–2 hours | None | Later |
+| 11 | Bespoke screens off center (stray gap from `<picture>`) | Hide `<source>` from layout | Layout fix, not speed | 5 min | Yes: moves Bespoke screens to center | **Ask** |
 
 Everything else checked out; see "Checked and fine" at the end.
 
@@ -101,6 +102,32 @@ photographic Frontier screens.
 the 1–2 s the other case studies get. Samsung: roughly 0.7 MB lighter. **Risk:** these become
 compressed images rather than pixel-exact copies. At quality 80 the rest of your case studies
 already look this way; small UI text can soften slightly under close inspection.
+
+**Update, done with your OK.** All `format="png"` panels (Frontier, Samsung, and the
+password-protected Whataburger case study) now go out as WebP at quality 80. Results, local
+Lighthouse, median of 3:
+
+| Page | Form | Transfer before → after | Score | LCP |
+|---|---|---|---|---|
+| frontier | mobile | 3,172 → 1,959 KB | 77 → 76 | 6.6 → 6.6 s |
+| frontier | desktop | 2,679 → 1,952 KB | 97 → 97 | 1.3 → 1.3 s |
+| samsung | mobile | 2,118 → 1,156 KB | 87 → 87 | 4.0 → 3.9 s |
+| samsung | desktop | 2,045 → 1,184 KB | 99 → 99 | 0.8 → 0.9 s |
+
+The Frontier dashboard screen went from 1.1 MB to 65 KB. **My LCP prediction was wrong:** with
+the PNGs gone, the largest paint on these pages waits on the hero itself (the nav logo's
+entrance on Frontier, and the 3D device fading in once its model has loaded on Samsung).
+Lighthouse's phone model counts the uncompressed 3D model downloads in that wait, so the
+Cloudflare compression rule (item 1) is the next lever on these two scores. Real downloads are
+still 1–1.2 MB lighter per page.
+
+Checked against the live PNG versions at 390 px (3× pixel density) and 1440 px (2×): panel
+layout identical to the pixel, average pixel difference under 0.5 % per panel, no visible
+difference in text or photos in close-up crops. Whataburger's transparent screens keep their
+transparency.
+
+I used plain WebP rather than the AVIF + WebP `<picture>` the other panels use. The `<picture>`
+version added 32 px of stray space between stacked screens on phones (see item 11).
 
 ## 3. Cloudflare's bot-detection script runs on every page
 
@@ -210,6 +237,17 @@ Checked as asked:
   check and corrected it.
 
 **Risk:** none; the band looks and moves the same whenever it's on screen.
+
+## 11. Bespoke's screens sit off center (found while doing item 2)
+
+**What's wrong.** Screen panels that use `<picture>` (AVIF with a WebP fallback) have their hidden
+`<source>` tags laid out as empty items, because the panel sets the wrapper to `display:
+contents`. Each empty item takes a gap. On Bespoke that pushes the screens 55 px down inside their
+panel on phones and about 22 px right of center on desktop.
+
+**Fix (needs your OK: it moves Bespoke).** One line in the panel component that hides those
+`<source>` tags from layout. Screens would then sit centered as the layout intends. Not a speed
+issue; flagged because I found it here.
 
 ## 10. `/motion/*` cached for one day
 
