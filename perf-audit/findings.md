@@ -373,3 +373,23 @@ Pages touched: the homepage (footer marquee) and the password gate page. Screens
 build and this branch at 390 px and 1440 px and compared them: identical apart from where the
 marquee happens to be in its loop. No horizontal overflow at either width. On both widths the
 marquee rows and dots move while on screen and hold when scrolled away.
+
+## 12. Homepage headline stuttered on launch (done)
+
+**What was wrong.** The headline's word reveal animated a blur. Browsers can only draw an animated
+blur on the page's main thread, the same thread that's busy setting the page up in its first
+second, so the headline froze and jumped whenever that thread was busy. Lighthouse flagged every
+headline word as "not composited" for this reason.
+
+**Evidence.** With the main thread deliberately blocked for 400 ms mid-reveal, the old headline
+drew 13–18 distinct frames for its whole reveal; the first frame shown after the block was the
+line nearly finished.
+
+**Fix.** Each word now crossfades from a still, pre-blurred copy to its sharp ink while sliding up.
+Fades and slides run on the graphics chip, so a busy main thread can't freeze them. The fade
+weights were tuned frame by frame against the old reveal (settings `headlineHazeBlur`,
+`headlineHazeStrength` and `headlineInkCurve` in the animation config).
+
+**After, live.** Same test: 38 distinct frames every run. The finished headline is pixel-identical
+at 390 px and 1440 px, reduced motion shows it at once as before, and screen readers read it once.
+Mid-reveal it runs slightly lighter for about a tenth of a second.
